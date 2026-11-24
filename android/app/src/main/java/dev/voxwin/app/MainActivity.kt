@@ -341,6 +341,8 @@ private fun VoxwinApp(client: VoxwinClient, activity: MainActivity) {
                 client = client,
                 host = host,
                 controlPort = port.toIntOrNull() ?: 8787,
+                token = token,
+                tls = tls,
                 modifier = Modifier.padding(inner),
             )
             else -> Column(

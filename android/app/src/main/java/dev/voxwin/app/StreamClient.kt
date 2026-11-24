@@ -13,20 +13,43 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
 
 /**
  * Receives JPEG screen captures streamed from the daemon's port+1 WebSocket endpoint.
  *
  * Protocol:
- *   First frame (text): {"type":"stream_info","width":W,"height":H} — original PC resolution.
- *   Subsequent frames (binary): one JPEG image per frame (50% scale of the PC screen).
+ *   Auth (sent by us):    the shared token as the first text frame — the daemon
+ *                         closes the connection if it doesn't match.
+ *   First frame (text):   {"type":"stream_info","width":W,"height":H} — original PC resolution.
+ *   Subsequent (binary):  one JPEG image per frame (50% scale of the PC screen).
  */
 class StreamClient {
 
     private val http = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
+
+    // Trust-all client for wss:// with the daemon's self-signed cert (mirrors VoxwinClient).
+    @Suppress("CustomX509TrustManager", "TrustAllX509TrustManager")
+    private val trustAllHttp: OkHttpClient by lazy {
+        val tm = object : X509TrustManager {
+            override fun checkClientTrusted(c: Array<X509Certificate>, a: String) {}
+            override fun checkServerTrusted(c: Array<X509Certificate>, a: String) {}
+            override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+        }
+        val ctx = SSLContext.getInstance("TLS")
+        ctx.init(null, arrayOf(tm), SecureRandom())
+        OkHttpClient.Builder()
+            .sslSocketFactory(ctx.socketFactory, tm)
+            .hostnameVerifier { _, _ -> true }
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .build()
+    }
 
     private val _state = MutableStateFlow(ConnectionState.DISCONNECTED)
     val state: StateFlow<ConnectionState> = _state.asStateFlow()
@@ -42,15 +65,19 @@ class StreamClient {
 
     private var ws: WebSocket? = null
 
-    fun connect(host: String, port: Int) {
+    fun connect(host: String, port: Int, token: String, tls: Boolean = false) {
         if (_state.value == ConnectionState.CONNECTED ||
             _state.value == ConnectionState.CONNECTING
         ) return
 
         _state.value = ConnectionState.CONNECTING
-        val request = Request.Builder().url("ws://$host:$port").build()
-        ws = http.newWebSocket(request, object : WebSocketListener() {
+        val scheme = if (tls) "wss" else "ws"
+        val client = if (tls) trustAllHttp else http
+        val request = Request.Builder().url("$scheme://$host:$port").build()
+        ws = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                // Authenticate: the daemon expects the token as the first text frame.
+                webSocket.send(token)
                 _state.value = ConnectionState.CONNECTED
             }
 

@@ -79,6 +79,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         None
     };
 
+    // Loud warning if the daemon is left on the insecure default token. This
+    // controls the mouse/keyboard, so a weak token is dangerous the moment the
+    // daemon is reachable beyond localhost (LAN, or a Tailscale tailnet).
+    if token == "voxwin-dev" {
+        println!();
+        println!("  ⚠  SECURITY: using the default token 'voxwin-dev'.");
+        println!("     Anyone who can reach this PC can control it. Before using");
+        println!("     voxwin over Wi-Fi/Tailscale/the internet, set a strong token:");
+        println!("        setx VOXWIN_TOKEN \"<long-random-string>\"   (then reopen the shell)");
+        println!("     and enable encryption with  VOXWIN_TLS=1.");
+    }
+
     println!("──────────────────────────────────────────────");
 
     // ── Feature 4: JPEG screen-capture stream on port+1 ──────────────────────
@@ -89,15 +101,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match TcpListener::bind(format!("0.0.0.0:{stream_port}")).await {
         Ok(sl) => {
             println!(
-                "  Stream    : ws://{}:{stream_port}  (remote desktop, JPEG 10fps)",
+                "  Stream    : {scheme}://{}:{stream_port}  (remote desktop, JPEG 10fps, token-gated)",
                 lan_ip
             );
+            let stream_token = token.clone();
+            let stream_tls = tls_acceptor.clone();
             tokio::spawn(async move {
                 loop {
                     match sl.accept().await {
                         Ok((stream, peer)) => {
+                            let t = stream_token.clone();
+                            let acc = stream_tls.clone();
                             tokio::spawn(async move {
-                                if let Err(e) = handle_stream_ws(stream, peer).await {
+                                if let Err(e) = handle_stream_conn(stream, peer, t, acc).await {
                                     eprintln!("[stream:{peer}] ended: {e}");
                                 }
                             });
@@ -228,16 +244,48 @@ where
     Ok(())
 }
 
+/// Upgrade the raw stream TCP socket (plain or TLS) then hand off to the WS handler.
+async fn handle_stream_conn(
+    stream: TcpStream,
+    peer: SocketAddr,
+    token: String,
+    tls: Option<Arc<tokio_rustls::TlsAcceptor>>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    match tls {
+        Some(acceptor) => {
+            let tls_stream = acceptor.accept(stream).await?;
+            handle_stream_ws(tls_stream, peer, token).await
+        }
+        None => handle_stream_ws(stream, peer, token).await,
+    }
+}
+
 /// Feature 4: stream JPEG screen captures over a WebSocket.
 ///
-/// First frame sent: a JSON text message `{"type":"stream_info","width":W,"height":H}`.
+/// Auth: the client MUST send the shared token as its first text frame; if it
+/// doesn't match, the connection is closed before any screen data is sent.
+/// First data frame sent: a JSON text message `{"type":"stream_info","width":W,"height":H}`.
 /// Subsequent frames: binary WebSocket frames containing a full JPEG image (50% scale).
 /// Streams at ~10fps until the client disconnects.
-async fn handle_stream_ws(
-    stream: tokio::net::TcpStream,
-    peer: std::net::SocketAddr,
-) -> Result<(), Box<dyn std::error::Error>> {
+async fn handle_stream_ws<S>(
+    stream: S,
+    peer: SocketAddr,
+    token: String,
+) -> Result<(), Box<dyn std::error::Error>>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
     let mut ws = accept_async(stream).await?;
+
+    // ── Auth: the first frame must be exactly the shared token ───────────────
+    match ws.next().await {
+        Some(Ok(Message::Text(t))) if t == token => {}
+        _ => {
+            let _ = ws.send(Message::Close(None)).await;
+            eprintln!("[stream:{peer}] rejected (bad or missing token)");
+            return Ok(());
+        }
+    }
     eprintln!("[stream:{peer}] connected");
 
     // Probe the screen resolution from an initial capture.

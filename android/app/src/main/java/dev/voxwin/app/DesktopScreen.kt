@@ -35,6 +35,8 @@ fun DesktopScreen(
     client: VoxwinClient,
     host: String,
     controlPort: Int,
+    token: String,
+    tls: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val connState by client.state.collectAsState()
@@ -45,7 +47,7 @@ fun DesktopScreen(
     // Connect the stream when the control client is connected; disconnect otherwise.
     DisposableEffect(connState) {
         if (connState == ConnectionState.CONNECTED) {
-            streamClient.connect(host, controlPort + 1)
+            streamClient.connect(host, controlPort + 1, token, tls)
         } else {
             streamClient.disconnect()
         }

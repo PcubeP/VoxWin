@@ -31,6 +31,10 @@ and tested authoritatively by CI on a hosted Windows runner.
       pushing a `v*` tag publishes a GitHub Release with a release-signed
       `voxwin.apk` (phone) and `voxwin-daemon.exe` (PC) attached as downloads.
       One-time keystore + secrets setup in [RELEASING.md](RELEASING.md)
+- [x] **Internet access via Tailscale** ([INTERNET.md](INTERNET.md)): phone →
+      home PC over the internet with no port-forwarding (CGNAT-safe). The screen
+      stream (8788) is now token-gated and TLS-capable like the control channel;
+      the daemon warns loudly while on the default token
 
 ### Feature 1 — Remote Touchpad + Keyboard (complete, 2026-11-20)
 
