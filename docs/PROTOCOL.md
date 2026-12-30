@@ -79,7 +79,7 @@ Any other value is treated as a **raw command / path** and launched as-is.
 
 #### `key` combos
 
-`combo` is a `'+'`-separated string: any number of modifiers plus exactly one
+`combo` is a `'+'`-separated string: any number of modifiers plus at most one
 other key, e.g. `ctrl+c`, `ctrl+shift+esc`, `win+e`, or a single key such as
 `enter`.
 
@@ -88,8 +88,8 @@ other key, e.g. `ctrl+c`, `ctrl+shift+esc`, `win+e`, or a single key such as
 - Named keys: `esc`, `enter`, `tab`, `space`, `backspace`, `delete`/`del`,
   `insert`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`,
   `f1`–`f12`, or any single character.
-- A combo with no non-modifier key (for example just `win`) is rejected with an
-  `error`.
+- A combo of only modifiers, such as `win` or `ctrl+shift`, presses and
+  releases them together; `win` on its own opens the Start menu.
 
 #### `gamepad_state` args
 

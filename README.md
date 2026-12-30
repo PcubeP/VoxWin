@@ -92,7 +92,9 @@ tokens and spaces become `+`: `control`→`ctrl`, `option`→`alt`,
 daemon understands modifiers `ctrl`/`alt`/`shift`/`win`, named keys
 (`esc`, `enter`, `tab`, `space`, `backspace`, `delete`, `insert`, `home`, `end`,
 `pageup`, `pagedown`, arrow keys `up`/`down`/`left`/`right`, `f1`–`f12`), and any
-single character (e.g. the `c` in `ctrl+c`).
+single character (e.g. the `c` in `ctrl+c`). Modifiers on their own are tapped
+together, so *"press windows"* (or the touchpad's **Win** quick key) opens the
+Start menu.
 
 ### AI mode (optional)
 
@@ -394,7 +396,6 @@ internet. Step-by-step guide: **[docs/INTERNET.md](docs/INTERNET.md)**.
 | Daemon replies **`unauthorized`** and disconnects | Token mismatch. The app's Token field must equal the daemon's `VOXWIN_TOKEN` (default `voxwin-dev`). |
 | Connected, but **volume/media do nothing** | Some keyboards/apps swallow media keys; verify on the desktop. Confirm the `ack` arrives in the log (daemon side worked). |
 | **`type`/`press` do nothing in an admin app** | Windows UIPI blocks synthetic input into **elevated** windows from a non-elevated process. Run the daemon elevated, or target a non-admin window. |
-| **Win** quick key or *"press windows"* fails with `combo has no main (non-modifier) key` | The daemon needs a non-modifier key in every combo, so Win on its own is rejected. Combos such as *"press windows d"* (`win+d`) work. |
 | **"Speech recognition is not available"** | The device has no recognizer / offline pack. Install/enable the Google app or an on-device speech pack (Settings → Languages & input → On-device speech recognition). |
 | **`terminal` fails** | Windows Terminal (`wt`) isn't installed. Install it or use a different app. |
 | Desktop tab says **Stream unavailable** | Port 8788 (control port + 1) is blocked, `VOXWIN_STREAM_PORT` is set to something else, or the host isn't reachable over the network (the stream never uses Bluetooth). |

@@ -150,8 +150,31 @@ fn scroll(dir: &str, amount: i32) -> Result<String, String> {
     Ok(format!("scrolled {dir} {steps}"))
 }
 
-/// Press a '+'-separated combo: any number of modifiers plus one main key.
+/// Press a '+'-separated combo: any number of modifiers plus at most one main key.
+/// A combo of only modifiers taps them together, so "win" on its own opens Start.
 fn press_combo(combo: &str) -> Result<String, String> {
+    let (modifiers, main) = parse_combo(combo)?;
+
+    let mut e = enigo()?;
+    // Hold modifiers, click the main key (if any), then always release the modifiers.
+    for m in &modifiers {
+        e.key(*m, Direction::Press)
+            .map_err(|err| format!("key failed: {err}"))?;
+    }
+    let click = match main {
+        Some(key) => e.key(key, Direction::Click),
+        None => Ok(()),
+    };
+    for m in modifiers.iter().rev() {
+        let _ = e.key(*m, Direction::Release);
+    }
+    click.map_err(|err| format!("key failed: {err}"))?;
+
+    Ok(format!("pressed {combo}"))
+}
+
+/// Split a combo into its modifiers and its main (non-modifier) key, if any.
+fn parse_combo(combo: &str) -> Result<(Vec<Key>, Option<Key>), String> {
     let parts: Vec<String> = combo
         .split('+')
         .map(|p| p.trim().to_lowercase())
@@ -172,21 +195,7 @@ fn press_combo(combo: &str) -> Result<String, String> {
             _ => main = Some(key_from_name(p)?),
         }
     }
-    let main = main.ok_or("key: combo has no main (non-modifier) key")?;
-
-    let mut e = enigo()?;
-    // Hold modifiers, click the key, then always release the modifiers.
-    for m in &modifiers {
-        e.key(*m, Direction::Press)
-            .map_err(|err| format!("key failed: {err}"))?;
-    }
-    let click = e.key(main, Direction::Click);
-    for m in modifiers.iter().rev() {
-        let _ = e.key(*m, Direction::Release);
-    }
-    click.map_err(|err| format!("key failed: {err}"))?;
-
-    Ok(format!("pressed {combo}"))
+    Ok((modifiers, main))
 }
 
 /// Map a key name (or single character) to an enigo `Key`.
@@ -424,4 +433,26 @@ fn gamepad_state(
         .update(&gamepad)
         .map_err(|e| format!("gamepad update: {e}"))?;
     Ok("gamepad updated".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modifier_only_combos_are_accepted() {
+        assert_eq!(parse_combo("win"), Ok((vec![Key::Meta], None)));
+        assert_eq!(
+            parse_combo("ctrl+shift"),
+            Ok((vec![Key::Control, Key::Shift], None))
+        );
+    }
+
+    #[test]
+    fn combo_with_a_main_key() {
+        assert_eq!(
+            parse_combo("win+d"),
+            Ok((vec![Key::Meta], Some(Key::Unicode('d'))))
+        );
+    }
 }
